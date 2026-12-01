@@ -3,3 +3,4 @@ opencv-python
 python-socketio[client]
 requests
 python-dotenv
+scipy
