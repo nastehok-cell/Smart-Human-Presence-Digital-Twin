@@ -11,6 +11,7 @@ import cv2
 import numpy as np
 import argparse
 
+from camera_control import CAPTURE_API
 from common import get_calibration_path, fetch_map, load_config
 
 FRAME_WIDTH, FRAME_HEIGHT = 1920, 1080
@@ -90,7 +91,7 @@ def main():
     print(f"Map size: {floor_map['width']} x {floor_map['height']}")
     print("Zones:", ", ".join(str(z["id"]) for z in floor_map["zones"]))
 
-    cap = cv2.VideoCapture(camera_index, cv2.CAP_DSHOW)
+    cap = cv2.VideoCapture(camera_index, CAPTURE_API)
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, FRAME_WIDTH)
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, FRAME_HEIGHT)
     if not cap.isOpened():

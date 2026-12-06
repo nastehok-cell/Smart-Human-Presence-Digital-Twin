@@ -1,6 +1,10 @@
 """Kameroiden hallinta: avaus vain luvalla, sulkeminen ja tietojen tyhjennys."""
+import sys
 import threading
 import cv2
+
+# DirectShow on Windows, the platform default (AVFoundation/V4L2) elsewhere
+CAPTURE_API = cv2.CAP_DSHOW if sys.platform == "win32" else cv2.CAP_ANY
 
 
 def parse_permission(payload):
@@ -29,7 +33,7 @@ def parse_permission(payload):
 
 
 def default_capture_factory(camera_index, width, height):
-    cap = cv2.VideoCapture(camera_index, cv2.CAP_DSHOW)
+    cap = cv2.VideoCapture(camera_index, CAPTURE_API)
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, width)
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
     return cap
