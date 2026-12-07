@@ -25,6 +25,21 @@ def load_config():
         "merge_distance": float(os.getenv("MERGE_DISTANCE", "35")),
         "checkin_zone": json.loads(os.getenv("CHECKIN_ZONE", "[]")),
         "track_lost_sec": float(os.getenv("TRACK_LOST_SEC", "1.5")),
+        # Door camera used only for check-in (not on the map). Empty = check-in zone on the map.
+        "checkin_camera": int(os.environ["CHECKIN_CAMERA"]) if os.getenv("CHECKIN_CAMERA", "").strip() else None,
+        # Seconds a person who left the door camera waits to be picked up by a map camera
+        "handoff_sec": float(os.getenv("HANDOFF_SEC", "10")),
+        # Optional: only new people appearing in this map area take over a door-camera person
+        "entry_zone": json.loads(os.getenv("ENTRY_ZONE", "[]") or "[]"),
+        # A new track this close (map units) to a person just lost keeps that person's id
+        "reid_distance": float(os.getenv("REID_DISTANCE", "150")),
+        # Seconds a lost person can still be picked up again before being reported lost
+        "reid_sec": float(os.getenv("REID_SEC", "5")),
+        # Detections below this confidence (0-1) are ignored, e.g. jackets on chairs
+        "min_confidence": float(os.getenv("MIN_CONFIDENCE", "0.5")),
+        # true = hand a person leaving the door camera to the next new person on the map
+        # (timing based). false = the backend links the login at the check-in spot instead.
+        "door_handoff": os.getenv("DOOR_HANDOFF", "false").strip().lower() == "true",
     }
     return config
 

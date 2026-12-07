@@ -103,7 +103,7 @@ class CameraController:
                 )
                 continue
 
-            if self.preview:
+            if self.preview and cfg.get("show_preview", True):
                 cv2.namedWindow(cfg["window_name"], cv2.WINDOW_NORMAL)
 
             opened[camera_index] = {

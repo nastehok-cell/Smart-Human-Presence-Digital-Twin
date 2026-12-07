@@ -83,9 +83,23 @@ def draw_zones(frame, zones, H_inv):
                     cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 200, 0), 2)
 
 
+def draw_checkin_spot(frame, polygon, H_inv):
+    # The check-in spot (CHECKIN_ZONE), where people stand still to finish check-in
+    if not polygon:
+        return
+    pts = np.array(polygon, dtype=np.float32).reshape(-1, 1, 2)
+    img_pts = cv2.perspectiveTransform(pts, H_inv).astype(np.int32)
+    cv2.polylines(frame, [img_pts], True, (0, 255, 0), 4)
+    x, y = img_pts[0][0]
+    cv2.putText(frame, "CHECK-IN SPOT", (int(x), int(y) - 10),
+                cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 255, 0), 3)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--preview", action="store_true")
+    parser.add_argument("--preview-door", action="store_true",
+                        help="With --preview, also show the check-in (door) camera window")
     parser.add_argument("--camera-index", type=int, default=None)
     parser.add_argument("--zones", default=None)
     parser.add_argument(
@@ -102,6 +116,9 @@ def main():
         if args.camera_index is not None
         else list(dict.fromkeys(config["camera_indices"]))
     )
+    checkin_camera = config["checkin_camera"]
+    if checkin_camera is not None and checkin_camera not in camera_indices:
+        camera_indices.append(checkin_camera)
     if not camera_indices:
         sys.exit("No cameras configured")
 
@@ -121,6 +138,18 @@ def main():
     # Valmistellaan kalibroinnit ja mallit, mutta EI avata kameroita ennen lupaa
     camera_configs = {}
     for camera_index in camera_indices:
+        if camera_index == checkin_camera:
+            # The door camera is not on the map, so it needs no calibration
+            camera_configs[camera_index] = {
+                "model": YOLO(model_path),
+                "H": None,
+                "H_inv": None,
+                "calib_size": None,
+                "window_name": f"Check-in camera {camera_index}",
+                "show_preview": args.preview_door,
+            }
+            print(f"Camera {camera_index}: check-in (door) camera")
+            continue
         try:
             H, calib_size = load_calibration(camera_index)
             H_inv = np.linalg.inv(H)
@@ -140,7 +169,17 @@ def main():
         sys.exit("No usable cameras (check indices and calibration files)")
 
     sio = connect_socket(config["backend_url"])
-    tracker = TrackManager(config["checkin_zone"], config["track_lost_sec"], config["merge_distance"])
+    tracker = TrackManager(
+        config["checkin_zone"],
+        config["track_lost_sec"],
+        config["merge_distance"],
+        checkin_camera=checkin_camera,
+        handoff_sec=config["handoff_sec"],
+        entry_zone=config["entry_zone"],
+        reid_distance=config["reid_distance"],
+        reid_sec=config["reid_sec"],
+        door_handoff=config["door_handoff"],
+    )
     tracker.register(sio)
 
     permission_event = os.getenv("CAMERA_PERMISSION_EVENT", "camera:permission")
@@ -184,6 +223,19 @@ def main():
                     failed.add(camera_index)
                     continue
 
+                if camera_index == checkin_camera:
+                    # Door camera: who is at the door, no map positions
+                    results = model.track(frame, persist=True, classes=[0], conf=config["min_confidence"], tracker="bytetrack.yaml", verbose=False)
+                    boxes = results[0].boxes
+                    door_ids = boxes.id.int().tolist() if boxes.id is not None else []
+                    tracker.update_door(camera_index, door_ids)
+                    if args.preview and args.preview_door:
+                        annotated = results[0].plot()
+                        cv2.putText(annotated, f"CHECK-IN CAMERA - people at door: {len(door_ids)}", (20, 40),
+                                    cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 255, 0), 2)
+                        preview_frames[camera_index] = annotated
+                    continue
+
                 if not camera["size_checked"]:
                     h, w = frame.shape[:2]
                     if calib_size and [w, h] != list(calib_size):
@@ -192,7 +244,7 @@ def main():
                     camera["size_checked"] = True
 
                 # Vain ihmiset (COCO luokka 0)
-                results = model.track(frame, persist=True, classes=[0], tracker="bytetrack.yaml", verbose=False)
+                results = model.track(frame, persist=True, classes=[0], conf=config["min_confidence"], tracker="bytetrack.yaml", verbose=False)
                 boxes = results[0].boxes
 
                 feet, confs = [], []
@@ -213,6 +265,7 @@ def main():
                 if args.preview:
                     annotated = results[0].plot()
                     draw_zones(annotated, zones, H_inv)
+                    draw_checkin_spot(annotated, config["checkin_zone"], H_inv)
                     for (fx, fy), (mx, my) in zip(feet, map_points):
                         cv2.circle(annotated, (int(fx), int(fy)), 6, (0, 0, 255), -1)
                         cv2.putText(annotated, f"({mx:.0f},{my:.0f})", (int(fx) + 8, int(fy)),
